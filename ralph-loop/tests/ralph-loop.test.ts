@@ -293,6 +293,43 @@ const tests: Array<[string, () => void | Promise<void>]> = [
 		},
 	],
 	[
+		"run discovery keeps multiple active snapshots visible",
+		() => {
+			const runs = discoverRalphLoopRuns(
+				[
+					{
+						type: "message",
+						message: {
+							role: "toolResult",
+							toolName: "ralph_loop",
+							toolCallId: "done-1",
+							details: { runId: "run-done", status: "idle", iterations: [] },
+						},
+					},
+				],
+				[
+					{
+						runId: "run-active-1",
+						details: { runId: "run-active-1", status: "running", iterations: [] },
+					},
+					{
+						runId: "run-active-2",
+						details: { runId: "run-active-2", status: "paused", iterations: [] },
+					},
+				],
+			);
+			assert(runs.length === 3, "all active and persisted runs should be listed");
+			assert(
+				runs.filter((run) => run.active).length === 2,
+				"every active snapshot should be marked active",
+			);
+			assert(
+				runs[0].active && runs[1].active && !runs[2].active,
+				"active snapshots should be listed before completed history",
+			);
+		},
+	],
+	[
 		"viewer hides thinking and remains viewport bounded",
 		() => {
 			const details = {

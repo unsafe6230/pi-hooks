@@ -62,11 +62,16 @@ export function getRalphLoopOverlayConfig(
 	};
 }
 
+export interface ActiveRalphLoopSnapshot {
+	runId: string;
+	details: any;
+}
+
 /** Discover persisted ralph-loop results without constructing any UI components. */
 export function discoverRalphLoopRuns(
 	entries: any[],
-	activeDetails: any | null,
-	activeRunId: string | null,
+	activeSnapshots: ActiveRalphLoopSnapshot[] | any | null,
+	activeRunId?: string | null,
 ): RalphLoopRun[] {
 	const runs = new Map<string, RalphLoopRun>();
 	for (let i = entries.length - 1; i >= 0; i--) {
@@ -81,18 +86,22 @@ export function discoverRalphLoopRuns(
 		if (!runs.has(runId))
 			runs.set(runId, { runId, details: { ...message.details, runId }, active: false });
 	}
-	if (activeDetails) {
-		const runId = activeRunId || activeDetails.runId;
-		if (typeof runId === "string" && runId) {
-			runs.set(runId, {
-				runId,
-				details: { ...activeDetails, runId },
-				active: Boolean(activeRunId),
-			});
-		}
+	const snapshots: ActiveRalphLoopSnapshot[] = Array.isArray(activeSnapshots)
+		? activeSnapshots
+		: activeSnapshots
+			? [{ runId: activeRunId || activeSnapshots.runId, details: activeSnapshots }]
+			: [];
+	for (const snapshot of snapshots) {
+		const runId = snapshot?.runId || snapshot?.details?.runId;
+		if (typeof runId !== "string" || !runId || !snapshot?.details) continue;
+		runs.set(runId, {
+			runId,
+			details: { ...snapshot.details, runId },
+			active: true,
+		});
 	}
 	const discoveredRuns = Array.from(runs.values());
-	// Keep the active run as the default selection, regardless of where its
+	// Keep active runs as the default selection, regardless of where their
 	// persisted snapshot appeared in the session history.
 	return discoveredRuns
 		.filter((run) => run.active)

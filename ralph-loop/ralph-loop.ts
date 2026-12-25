@@ -189,9 +189,9 @@ export interface RalphLoopDetails {
 	artifactPaths: string[];
 }
 
-export interface LoopControlState {
+export interface LoopRunState {
+	runId: string;
 	status: LoopRunStatus;
-	runId: string | null;
 	iterations: number;
 	steering: string[];
 	steeringOnce: string[];
@@ -204,6 +204,7 @@ export interface LoopControlState {
 }
 
 interface ActiveRun {
+	runId?: string;
 	process: any;
 	sendFollowUp: (message: string) => Promise<void>;
 	sendSteer: (message: string) => Promise<void>;
@@ -309,10 +310,14 @@ function mergeAbortSignals(
 	return controller.signal;
 }
 
-function pauseActiveRuns(control: LoopControlState, runs: Set<ActiveRun>): boolean {
-	if (control.paused) return runs.size > 0;
+function getRunProcesses(runs: Set<ActiveRun>, runId: string): ActiveRun[] {
+	return Array.from(runs).filter((run) => run.runId === runId);
+}
+
+function pauseRunProcesses(state: LoopRunState, runs: Set<ActiveRun>): boolean {
+	if (state.paused) return getRunProcesses(runs, state.runId).length > 0;
 	let paused = false;
-	for (const run of runs) {
+	for (const run of getRunProcesses(runs, state.runId)) {
 		try {
 			if (isProcessActive(run.process)) {
 				const didStop = run.process.kill("SIGSTOP");
@@ -323,30 +328,31 @@ function pauseActiveRuns(control: LoopControlState, runs: Set<ActiveRun>): boole
 		}
 	}
 	if (paused) {
-		control.paused = true;
-		if (control.status !== "stopping") {
-			control.status = "paused";
+		state.paused = true;
+		if (state.status !== "stopping") {
+			state.status = "paused";
 		}
 	}
 	return paused;
 }
 
-function clearPausedState(control: LoopControlState): void {
-	if (!control.paused) return;
-	control.paused = false;
-	if (control.status === "paused") {
-		control.status = "running";
+function clearPausedState(state: LoopRunState): void {
+	if (!state.paused) return;
+	state.paused = false;
+	if (state.status === "paused") {
+		state.status = "running";
 	}
 }
 
-function resumeActiveRuns(control: LoopControlState, runs: Set<ActiveRun>): boolean {
-	if (!control.paused) return runs.size > 0;
-	if (runs.size === 0) {
-		clearPausedState(control);
+function resumeRunProcesses(state: LoopRunState, runs: Set<ActiveRun>): boolean {
+	if (!state.paused) return getRunProcesses(runs, state.runId).length > 0;
+	const processes = getRunProcesses(runs, state.runId);
+	if (processes.length === 0) {
+		clearPausedState(state);
 		return true;
 	}
 	let resumed = false;
-	for (const run of runs) {
+	for (const run of processes) {
 		try {
 			if (isProcessActive(run.process)) {
 				const didResume = run.process.kill("SIGCONT");
@@ -357,9 +363,25 @@ function resumeActiveRuns(control: LoopControlState, runs: Set<ActiveRun>): bool
 		}
 	}
 	if (resumed) {
-		clearPausedState(control);
+		clearPausedState(state);
 	}
 	return resumed;
+}
+
+function createLoopRunState(runId: string): LoopRunState {
+	return {
+		runId,
+		status: "idle",
+		iterations: 0,
+		steering: [],
+		steeringOnce: [],
+		followUps: [],
+		steeringSent: [],
+		followUpsSent: [],
+		paused: false,
+		abortController: null,
+		lastDetails: null,
+	};
 }
 
 function writePromptToTempFile(
@@ -1408,52 +1430,34 @@ function formatLoopPromptItem(item: LoopPromptItem, maxTaskLength: number): stri
 export default function (pi: ExtensionAPI) {
 	if (process.env[RALPH_LOOP_DEPTH_ENV] && process.env[RALPH_LOOP_DEPTH_ENV] !== "0") return;
 
-	const loopControl: LoopControlState = {
-		status: "idle",
-		runId: null,
-		iterations: 0,
-		steering: [],
-		steeringOnce: [],
-		followUps: [],
-		steeringSent: [],
-		followUpsSent: [],
-		paused: false,
-		abortController: null,
-		lastDetails: null,
-	};
-
+	const loopRuns = new Map<string, LoopRunState>();
 	const activeRuns = new Set<ActiveRun>();
 	const viewerRefreshers = new Set<() => void>();
-	const registerActiveRun: ActiveRunRegistration = (run) => {
-		activeRuns.add(run);
-		return () => activeRuns.delete(run);
-	};
+	let lastRunDetails: RalphLoopDetails | null = null;
 
-	const sendFollowUpToActive = async (message: string) => {
-		const runs = Array.from(activeRuns);
-		if (runs.length === 0) return false;
+	const registerActiveRunFor =
+		(state: LoopRunState): ActiveRunRegistration =>
+		(run) => {
+			const active = { ...run, runId: state.runId };
+			activeRuns.add(active);
+			return () => activeRuns.delete(active);
+		};
+
+	const getRunStates = () => Array.from(loopRuns.values());
+
+	const sendMessageToRun = async (
+		state: LoopRunState,
+		kind: "steer" | "followUp",
+		message: string,
+	): Promise<boolean> => {
+		const processes = getRunProcesses(activeRuns, state.runId);
+		if (processes.length === 0) return false;
 		let delivered = false;
 		await Promise.all(
-			runs.map(async (run) => {
+			processes.map(async (run) => {
 				try {
-					await run.sendFollowUp(message);
-					delivered = true;
-				} catch {
-					// ignore
-				}
-			}),
-		);
-		return delivered;
-	};
-
-	const sendSteerToActive = async (message: string) => {
-		const runs = Array.from(activeRuns);
-		if (runs.length === 0) return false;
-		let delivered = false;
-		await Promise.all(
-			runs.map(async (run) => {
-				try {
-					await run.sendSteer(message);
+					if (kind === "steer") await run.sendSteer(message);
+					else await run.sendFollowUp(message);
 					delivered = true;
 				} catch {
 					// ignore
@@ -1464,27 +1468,62 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	const getLoopStatusLine = () => {
-		if (loopControl.status === "idle") return undefined;
-		const details = loopControl.lastDetails;
-		const iterations = details?.iterations.length ?? loopControl.iterations;
-		const maxIterations = details?.maxIterations;
-		const maxLabel =
-			typeof maxIterations === "number" && maxIterations !== Number.MAX_SAFE_INTEGER
-				? `/${maxIterations}`
-				: "";
-		return `ralph-loop ${loopControl.status}: ${iterations}${maxLabel}`;
+		const states = getRunStates();
+		if (states.length === 0) return undefined;
+		if (states.length === 1) {
+			const state = states[0];
+			const details = state.lastDetails;
+			const iterations = details?.iterations.length ?? state.iterations;
+			const maxIterations = details?.maxIterations;
+			const maxLabel =
+				typeof maxIterations === "number" && maxIterations !== Number.MAX_SAFE_INTEGER
+					? `/${maxIterations}`
+					: "";
+			return `ralph-loop ${state.status}: ${iterations}${maxLabel}`;
+		}
+		const progress = states
+			.map((state) => {
+				const iterations = state.lastDetails?.iterations.length ?? state.iterations;
+				return `${state.runId} ${state.status} ${iterations}`;
+			})
+			.join(", ");
+		return `ralph-loop ${states.length} runs: ${progress}`;
 	};
 
 	const ensureActiveLoop = (ctx: any) => {
-		if (loopControl.status === "idle") {
+		if (loopRuns.size === 0) {
 			ctx.ui.notify("No active ralph_loop run.", "warning");
 			return false;
 		}
 		return true;
 	};
 
+	const formatRunStatus = (state: LoopRunState): string => {
+		const details = state.lastDetails;
+		const iterations = details?.iterations.length ?? state.iterations;
+		const maxIterations = details?.maxIterations;
+		const maxLabel =
+			typeof maxIterations === "number" && maxIterations !== Number.MAX_SAFE_INTEGER
+				? `/${maxIterations}`
+				: "";
+		const steeringCount = state.steering.length + state.steeringOnce.length;
+		const followUpCount = state.followUps.length;
+		const parts: string[] = [];
+		parts.push(`Run: ${state.runId}`);
+		parts.push(`Status: ${state.status}`);
+		parts.push(`Iterations: ${iterations}${maxLabel}`);
+		if (details?.stopOnCompletion) {
+			parts.push(`Completion: ${details.completionStreak}/${details.completionConfirmations}`);
+		}
+		if (details?.handoffMode && details.handoffMode !== "none")
+			parts.push(`Handoff: ${details.handoffMode}`);
+		if (steeringCount > 0) parts.push(`Steering queued: ${steeringCount}`);
+		if (followUpCount > 0) parts.push(`Follow-ups queued: ${followUpCount}`);
+		return parts.join(" | ");
+	};
+
 	pi.registerCommand("ralph-steer", {
-		description: "Queue a steering message for the active ralph_loop run",
+		description: "Queue a steering message for active ralph_loop runs",
 		handler: async (args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui.notify("Interactive mode required.", "error");
@@ -1505,19 +1544,29 @@ export default function (pi: ExtensionAPI) {
 			}
 			if (!message) return;
 
-			const sentToActive = await sendSteerToActive(message);
-			if (sentToActive) {
-				loopControl.steeringSent.push(message);
-			} else {
-				if (once) {
-					loopControl.steeringOnce.push(message);
-				} else {
-					loopControl.steering.push(message);
-				}
-			}
+			let deliveredCount = 0;
+			let queuedCount = 0;
+			await Promise.all(
+				getRunStates().map(async (state) => {
+					const delivered = await sendMessageToRun(state, "steer", message);
+					if (delivered) {
+						state.steeringSent.push(message);
+						deliveredCount++;
+					} else {
+						if (once) state.steeringOnce.push(message);
+						else state.steering.push(message);
+						queuedCount++;
+					}
+				}),
+			);
 
-			if (sentToActive) {
+			if (deliveredCount > 0 && queuedCount === 0) {
 				ctx.ui.notify("Queued for current iteration.", "info");
+			} else if (deliveredCount > 0) {
+				ctx.ui.notify(
+					`Sent to ${deliveredCount} active iteration(s); queued for ${queuedCount} run(s) on the next iteration.`,
+					"info",
+				);
 			} else {
 				ctx.ui.notify(
 					once
@@ -1531,7 +1580,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("ralph-follow", {
-		description: "Queue a follow-up message for the active ralph_loop run",
+		description: "Queue a follow-up message for active ralph_loop runs",
 		handler: async (args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui.notify("Interactive mode required.", "error");
@@ -1547,12 +1596,28 @@ export default function (pi: ExtensionAPI) {
 			}
 			if (!message) return;
 
-			const sentToActive = await sendFollowUpToActive(message);
-			if (sentToActive) {
-				loopControl.followUpsSent.push(message);
+			let deliveredCount = 0;
+			let queuedCount = 0;
+			await Promise.all(
+				getRunStates().map(async (state) => {
+					const delivered = await sendMessageToRun(state, "followUp", message);
+					if (delivered) {
+						state.followUpsSent.push(message);
+						deliveredCount++;
+					} else {
+						state.followUps.push(message);
+						queuedCount++;
+					}
+				}),
+			);
+			if (deliveredCount > 0 && queuedCount === 0) {
 				ctx.ui.notify("Queued for current iteration.", "info");
+			} else if (deliveredCount > 0) {
+				ctx.ui.notify(
+					`Sent to ${deliveredCount} active iteration(s); queued for ${queuedCount} run(s) on the next iteration.`,
+					"info",
+				);
 			} else {
-				loopControl.followUps.push(message);
 				ctx.ui.notify("Follow-up queued for next iteration.", "info");
 			}
 			ctx.ui.setStatus("ralph-loop", getLoopStatusLine());
@@ -1562,70 +1627,105 @@ export default function (pi: ExtensionAPI) {
 	pi.registerCommand("ralph-clear", {
 		description: "Clear queued steering for ralph_loop",
 		handler: async (_args, ctx) => {
-			loopControl.steering = [];
-			loopControl.steeringOnce = [];
+			for (const state of getRunStates()) {
+				state.steering = [];
+				state.steeringOnce = [];
+			}
 			ctx.ui.notify("Cleared steering queue.", "info");
 			ctx.ui.setStatus("ralph-loop", getLoopStatusLine());
 		},
 	});
 
 	pi.registerCommand("ralph-pause", {
-		description: "Pause the currently running ralph_loop iteration",
+		description: "Pause the currently running ralph_loop iterations",
 		handler: async (_args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui.notify("Interactive mode required.", "error");
 				return;
 			}
 			if (!ensureActiveLoop(ctx)) return;
-			if (loopControl.paused) {
+			const states = getRunStates();
+			if (states.every((state) => state.paused)) {
 				ctx.ui.notify("ralph_loop is already paused.", "info");
 				return;
 			}
-			const paused = pauseActiveRuns(loopControl, activeRuns);
-			if (!paused) {
+			let pausedCount = 0;
+			for (const state of states) {
+				if (pauseRunProcesses(state, activeRuns)) pausedCount++;
+			}
+			if (pausedCount === 0) {
 				ctx.ui.notify("No running iteration to pause.", "warning");
 				return;
 			}
-			ctx.ui.notify("Paused current iteration.", "info");
+			ctx.ui.notify(
+				pausedCount === 1
+					? "Paused current iteration."
+					: `Paused ${pausedCount} active iterations.`,
+				"info",
+			);
 			ctx.ui.setStatus("ralph-loop", getLoopStatusLine());
 		},
 	});
 
 	pi.registerCommand("ralph-resume", {
-		description: "Resume a paused ralph_loop",
+		description: "Resume paused ralph_loop runs",
 		handler: async (_args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui.notify("Interactive mode required.", "error");
 				return;
 			}
 			if (!ensureActiveLoop(ctx)) return;
-			if (!loopControl.paused) {
+			const pausedStates = getRunStates().filter((state) => state.paused);
+			if (pausedStates.length === 0) {
 				ctx.ui.notify("ralph_loop is not paused.", "info");
 				return;
 			}
-			const hadRuns = activeRuns.size > 0;
-			const resumed = resumeActiveRuns(loopControl, activeRuns);
-			if (!resumed) {
+			let resumedCount = 0;
+			let clearedCount = 0;
+			for (const state of pausedStates) {
+				if (getRunProcesses(activeRuns, state.runId).length === 0) {
+					clearPausedState(state);
+					clearedCount++;
+				} else if (resumeRunProcesses(state, activeRuns)) {
+					resumedCount++;
+				}
+			}
+			if (resumedCount === 0 && clearedCount === 0) {
 				ctx.ui.notify("No paused iteration to resume.", "warning");
 				return;
 			}
-			ctx.ui.notify(hadRuns ? "Resumed current iteration." : "Cleared paused state.", "info");
+			ctx.ui.notify(
+				resumedCount > 0
+					? resumedCount === 1
+						? "Resumed current iteration."
+						: `Resumed ${resumedCount} active iterations.`
+					: "Cleared paused state.",
+				"info",
+			);
 			ctx.ui.setStatus("ralph-loop", getLoopStatusLine());
 		},
 	});
 
 	pi.registerCommand("ralph-stop", {
-		description: "Stop the active ralph_loop run",
+		description: "Stop active ralph_loop runs",
 		handler: async (_args, ctx) => {
 			if (!ctx.hasUI) {
 				ctx.ui.notify("Interactive mode required.", "error");
 				return;
 			}
 			if (!ensureActiveLoop(ctx)) return;
-			loopControl.status = "stopping";
-			loopControl.abortController?.abort();
-			resumeActiveRuns(loopControl, activeRuns);
-			ctx.ui.notify("Stop requested for ralph_loop.", "warning");
+			const states = getRunStates();
+			for (const state of states) {
+				state.status = "stopping";
+				state.abortController?.abort();
+				if (state.paused) resumeRunProcesses(state, activeRuns);
+			}
+			ctx.ui.notify(
+				states.length === 1
+					? "Stop requested for ralph_loop."
+					: `Stop requested for ${states.length} ralph_loop runs.`,
+				"warning",
+			);
 			ctx.ui.setStatus("ralph-loop", getLoopStatusLine());
 		},
 	});
@@ -1633,31 +1733,31 @@ export default function (pi: ExtensionAPI) {
 	pi.registerCommand("ralph-status", {
 		description: "Show ralph_loop status",
 		handler: async (_args, ctx) => {
-			const details = loopControl.lastDetails;
-			if (loopControl.status === "idle" && !details) {
+			const states = getRunStates();
+			if (states.length === 0 && !lastRunDetails) {
 				ctx.ui.notify("No ralph_loop activity yet.", "info");
 				return;
 			}
-			const iterations = details?.iterations.length ?? loopControl.iterations;
-			const maxIterations = details?.maxIterations;
+			if (states.length > 0) {
+				ctx.ui.notify(states.map(formatRunStatus).join("\n"), "info");
+				return;
+			}
+			const details = lastRunDetails!;
+			const iterations = details.iterations.length;
+			const maxIterations = details.maxIterations;
 			const maxLabel =
 				typeof maxIterations === "number" && maxIterations !== Number.MAX_SAFE_INTEGER
 					? `/${maxIterations}`
 					: "";
-			const steeringCount = loopControl.steering.length + loopControl.steeringOnce.length;
-			const followUpCount = loopControl.followUps.length;
-			const parts = [`Status: ${loopControl.status}`];
-			if (loopControl.runId) parts.push(`Run: ${loopControl.runId}`);
+			const parts = [`Status: idle`];
+			if (details.runId) parts.push(`Run: ${details.runId}`);
+			if (details.stopReason) parts.push(`Last stop: ${details.stopReason}`);
 			parts.push(`Iterations: ${iterations}${maxLabel}`);
-			if (loopControl.status === "idle" && details?.stopReason)
-				parts.push(`Last stop: ${details.stopReason}`);
-			if (details?.stopOnCompletion) {
+			if (details.stopOnCompletion) {
 				parts.push(`Completion: ${details.completionStreak}/${details.completionConfirmations}`);
 			}
-			if (details?.handoffMode && details.handoffMode !== "none")
+			if (details.handoffMode && details.handoffMode !== "none")
 				parts.push(`Handoff: ${details.handoffMode}`);
-			if (steeringCount > 0) parts.push(`Steering queued: ${steeringCount}`);
-			if (followUpCount > 0) parts.push(`Follow-ups queued: ${followUpCount}`);
 			ctx.ui.notify(parts.join(" | "), "info");
 		},
 	});
@@ -1671,9 +1771,10 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			const entries = ctx.sessionManager?.getEntries?.() ?? [];
-			const activeDetails = loopControl.lastDetails;
-			const activeRunId = loopControl.status === "idle" ? null : loopControl.runId;
-			const runs = discoverRalphLoopRuns(entries, activeDetails, activeRunId);
+			const activeSnapshots = getRunStates()
+				.filter((state) => state.lastDetails)
+				.map((state) => ({ runId: state.runId, details: state.lastDetails! }));
+			const runs = discoverRalphLoopRuns(entries, activeSnapshots);
 			if (runs.length === 0) {
 				ctx.ui.notify("No ralph_loop runs available to view.", "info");
 				return;
@@ -1688,20 +1789,24 @@ export default function (pi: ExtensionAPI) {
 			let overlayTui: any;
 			let viewer: RalphLoopViewer | undefined;
 			// Keep the last active snapshot with the selected run. The active run
-			// can finish while the overlay is open, and loopControl is reused by a
-			// later invocation.
+			// can finish while the overlay is open.
 			let selectedDetails = selected.details;
 			let refreshScheduled = false;
-			const getDetails = () =>
-				selected.active && loopControl.runId === selected.runId
-					? loopControl.lastDetails || selectedDetails
-					: selectedDetails;
+			const getDetails = () => {
+				if (selected.active) {
+					const state = loopRuns.get(selected.runId);
+					if (state?.lastDetails) selectedDetails = state.lastDetails;
+				}
+				return selectedDetails;
+			};
 			const refresh = () => {
-				// Completed runs are immutable snapshots. Ignore updates from a
-				// later run, and avoid waking a viewer for an unrelated run.
-				if (!selected.active || loopControl.runId !== selected.runId || !loopControl.lastDetails)
-					return;
-				selectedDetails = loopControl.lastDetails;
+				// Completed runs are immutable snapshots. Ignore updates from
+				// unrelated runs, and avoid waking a viewer for a run without a
+				// live snapshot.
+				if (!selected.active) return;
+				const state = loopRuns.get(selected.runId);
+				if (!state?.lastDetails) return;
+				selectedDetails = state.lastDetails;
 				// RPC events can arrive in bursts. Invalidate immediately so a
 				// synchronous render sees fresh data, but schedule at most one TUI
 				// render request per turn of the event loop.
@@ -1775,6 +1880,7 @@ export default function (pi: ExtensionAPI) {
 			const agents = discovery.agents;
 			const emptyPrompt: LoopPromptInfo = { mode: "single", items: [] };
 			const invocationRunId = crypto.randomUUID().slice(0, 8);
+			const runState = createLoopRunState(invocationRunId);
 
 			const buildDetails = (overrides: Partial<RalphLoopDetails>): RalphLoopDetails => ({
 				runId: invocationRunId,
@@ -1787,11 +1893,11 @@ export default function (pi: ExtensionAPI) {
 				conditionTimeoutMs: DEFAULT_CONDITION_TIMEOUT_MS,
 				lastCondition: { stdout: "", stderr: "", exitCode: 0 },
 				prompt: emptyPrompt,
-				steering: [...loopControl.steering, ...loopControl.steeringOnce],
-				followUps: [...loopControl.followUps],
-				steeringSent: [...loopControl.steeringSent],
-				followUpsSent: [...loopControl.followUpsSent],
-				status: loopControl.status,
+				steering: [...runState.steering, ...runState.steeringOnce],
+				followUps: [...runState.followUps],
+				steeringSent: [...runState.steeringSent],
+				followUpsSent: [...runState.followUpsSent],
+				status: runState.status,
 				stopOnCompletion: DEFAULT_STOP_ON_COMPLETION,
 				completionConfirmations: DEFAULT_COMPLETION_CONFIRMATIONS,
 				completionStreak: 0,
@@ -2071,17 +2177,9 @@ export default function (pi: ExtensionAPI) {
 			const mergedSignal = mergeAbortSignals(signal, runAbortController.signal);
 			const baseLoopParams = cloneLoopParams(loopParams);
 
-			loopControl.status = "running";
-			loopControl.runId = invocationRunId;
-			loopControl.iterations = 0;
-			loopControl.steering = [];
-			loopControl.steeringOnce = [];
-			loopControl.followUps = [];
-			loopControl.steeringSent = [];
-			loopControl.followUpsSent = [];
-			loopControl.paused = false;
-			loopControl.abortController = runAbortController;
-			loopControl.lastDetails = null;
+			runState.status = "running";
+			runState.abortController = runAbortController;
+			loopRuns.set(invocationRunId, runState);
 
 			if (ctx.hasUI) {
 				ctx.ui.setStatus("ralph-loop", getLoopStatusLine());
@@ -2116,19 +2214,19 @@ export default function (pi: ExtensionAPI) {
 					conditionTimeoutMs,
 					lastCondition,
 					prompt: promptInfo,
-					steering: [...loopControl.steering, ...loopControl.steeringOnce],
-					followUps: [...loopControl.followUps],
-					steeringSent: [...loopControl.steeringSent],
-					followUpsSent: [...loopControl.followUpsSent],
-					status: loopControl.status,
+					steering: [...runState.steering, ...runState.steeringOnce],
+					followUps: [...runState.followUps],
+					steeringSent: [...runState.steeringSent],
+					followUpsSent: [...runState.followUpsSent],
+					status: runState.status,
 					stopOnCompletion,
 					completionConfirmations,
 					completionStreak,
 					handoffMode,
 					artifactPaths: [...artifactPaths],
 				};
-				loopControl.iterations = currentIterations.length;
-				loopControl.lastDetails = details;
+				runState.iterations = currentIterations.length;
+				runState.lastDetails = details;
 				for (const refresh of viewerRefreshers) refresh();
 				return details;
 			};
@@ -2224,11 +2322,8 @@ export default function (pi: ExtensionAPI) {
 					: undefined;
 
 				let runResult: LoopExecutionResult | null = null;
-				const steeringOnceCount = loopControl.steeringOnce.length;
-				const steeringText = formatSteeringText([
-					...loopControl.steering,
-					...loopControl.steeringOnce,
-				]);
+				const steeringOnceCount = runState.steeringOnce.length;
+				const steeringText = formatSteeringText([...runState.steering, ...runState.steeringOnce]);
 				const iterationParams = applyIterationContextToParams(
 					applySteeringToParams(baseLoopParams, steeringText),
 					{
@@ -2239,10 +2334,10 @@ export default function (pi: ExtensionAPI) {
 						artifactPath: previousArtifactPath,
 					},
 				);
-				const queuedFollowUps = loopControl.followUps;
+				const queuedFollowUps = runState.followUps;
 				if (queuedFollowUps.length > 0) {
-					loopControl.followUps = [];
-					loopControl.followUpsSent.push(...queuedFollowUps);
+					runState.followUps = [];
+					runState.followUpsSent.push(...queuedFollowUps);
 				}
 				try {
 					runResult = await executeSubagentOnce(
@@ -2250,7 +2345,7 @@ export default function (pi: ExtensionAPI) {
 						ctx,
 						mergedSignal,
 						iterationUpdate,
-						registerActiveRun,
+						registerActiveRunFor(runState),
 						queuedFollowUps,
 					);
 				} catch (error: any) {
@@ -2258,11 +2353,11 @@ export default function (pi: ExtensionAPI) {
 					errorMessage = error?.message || String(error);
 					break;
 				}
-				loopControl.steeringOnce = loopControl.steeringOnce.slice(steeringOnceCount);
-				loopControl.steeringSent = [];
-				loopControl.followUpsSent = [];
-				if (loopControl.paused && activeRuns.size === 0) {
-					clearPausedState(loopControl);
+				runState.steeringOnce = runState.steeringOnce.slice(steeringOnceCount);
+				runState.steeringSent = [];
+				runState.followUpsSent = [];
+				if (runState.paused && getRunProcesses(activeRuns, runState.runId).length === 0) {
+					clearPausedState(runState);
 				}
 
 				const artifactPath = writeIterationArtifact(
@@ -2345,21 +2440,23 @@ export default function (pi: ExtensionAPI) {
 				summaryLines.push(`Last output:\n${formatted.text}`);
 			}
 
-			loopControl.status = "idle";
-			loopControl.abortController = null;
-			loopControl.paused = false;
-			loopControl.steering = [];
-			loopControl.steeringOnce = [];
-			loopControl.followUps = [];
-			loopControl.steeringSent = [];
-			loopControl.followUpsSent = [];
-			if (ctx.hasUI) {
-				ctx.ui.setStatus("ralph-loop", undefined);
-			}
+			runState.status = "idle";
+			runState.abortController = null;
+			runState.paused = false;
+			runState.steering = [];
+			runState.steeringOnce = [];
+			runState.followUps = [];
+			runState.steeringSent = [];
+			runState.followUpsSent = [];
 
 			const finalDetails = buildLoopDetails(iterations);
 			if (lastOutputFullPath) {
 				(finalDetails as any).lastOutputPath = lastOutputFullPath;
+			}
+			lastRunDetails = finalDetails;
+			loopRuns.delete(invocationRunId);
+			if (ctx.hasUI) {
+				ctx.ui.setStatus("ralph-loop", getLoopStatusLine());
 			}
 			const summaryText = summaryLines.join("\n\n");
 			const isError = ["error", "aborted", "condition-error", "condition-timeout"].includes(

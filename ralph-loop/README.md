@@ -22,6 +22,7 @@ Enable only `ralph-loop` in `pi config`. Dependencies are installed automaticall
 - Can carry a structured handoff between iterations while preserving the original task
 - Optionally supply model and thinking
 - Interactive steering + control commands when running in UI mode
+- Supports concurrent `ralph_loop` runs (for example via codemode `Promise.allSettled`) with per-run state and viewer entries
 
 ## Interactive Controls
 
@@ -30,10 +31,10 @@ While `ralph_loop` is running in interactive mode:
 - `/ralph-steer <message>` to append steering instructions (`--once` for one-off)
 - `/ralph-follow <message>` to queue a follow-up message
 - `/ralph-clear` to clear queued steering messages
-- `/ralph-pause` / `/ralph-resume` to pause/resume the currently running iteration
-- `/ralph-stop` to abort the loop
-- `/ralph-status` to show loop status
-- `/ralph-view` to select a run and open its scrollable history viewer
+- `/ralph-pause` / `/ralph-resume` to pause/resume all running iterations
+- `/ralph-stop` to abort all active loops
+- `/ralph-status` to show status for every active loop
+- `/ralph-view` to select any active or completed run and open its scrollable history viewer
 
 The viewer is an overlay and does not add the full history to the main chat. Select a run first, then use `Up`/`Down`, `PageUp`/`PageDown`, `Home`/`End`, and `Esc` to navigate and close it. It opens at the bottom and follows new output while the selected run is active; scrolling upward pauses auto-scroll and `End` resumes it. Output starts in `collapsed` mode; press `Ctrl+O` to cycle `collapsed`, `simple`, and `full`. These modes only affect tool output: `full` uses the normal native renderer, `collapsed` is its truncated state, and `simple` shows the tool call and filename/arguments without tool output. Assistant text is always shown. Thinking is hidden by default; press `Ctrl+T` inside the viewer to toggle its display without changing the model's thinking setting. Hidden thinking is replaced by `Thinking...`; visible thinking shows all thinking content.
 
