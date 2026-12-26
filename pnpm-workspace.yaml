@@ -1,6 +1,5 @@
 packages:
-  - checkpoint
-  - lsp
+  - dcp
   - permission
   - ralph-loop
   - repeat

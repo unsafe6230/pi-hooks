@@ -1,7 +1,5 @@
 const extensions = [
-  "../checkpoint/checkpoint.ts",
-  "../lsp/lsp.ts",
-  "../lsp/lsp-tool.ts",
+  "../dcp/src/index.ts",
   "../permission/permission.ts",
   "../ralph-loop/ralph-loop.ts",
   "../repeat/repeat.ts",

@@ -613,8 +613,9 @@ const tests: Array<[string, () => void | Promise<void>]> = [
 			const nativeFull = nativeViewer.render(80).join("\n");
 			nativeViewer.handleInput("\x0f"); // collapsed
 			const nativeCollapsed = nativeViewer.render(80).join("\n");
-			// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping ANSI escapes is intentional
-			const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
+			const stripAnsi = (text: string) =>
+				// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping ANSI escapes is intentional
+				text.replace(/\x1b\[[0-9;]*m/g, "").replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "");
 			const nativeReadDefinition = getNativeToolDefinition("read", process.cwd());
 			assert(
 				typeof nativeReadDefinition?.renderCall === "function",

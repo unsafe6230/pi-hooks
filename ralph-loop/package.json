@@ -18,16 +18,18 @@
 		"test": "npx tsx tests/ralph-loop.test.ts"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-agent-core": "^0.74.0",
-		"@earendil-works/pi-ai": "^0.74.0",
-		"@earendil-works/pi-coding-agent": "^0.74.0",
-		"@earendil-works/pi-tui": "^0.74.0"
+		"@earendil-works/pi-agent-core": "^1.11.0",
+		"@earendil-works/pi-ai": "^1.11.0",
+		"@earendil-works/pi-coding-agent": "^1.11.0",
+		"@earendil-works/pi-tui": "^1.11.0",
+		"typebox": "*"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-agent-core": "^0.74.0",
-		"@earendil-works/pi-ai": "^0.74.0",
-		"@earendil-works/pi-coding-agent": "^0.74.0",
-		"@earendil-works/pi-tui": "^0.74.0"
+		"@earendil-works/pi-agent-core": "^1.11.0",
+		"@earendil-works/pi-ai": "^1.11.0",
+		"@earendil-works/pi-coding-agent": "^1.11.0",
+		"@earendil-works/pi-tui": "^1.11.0",
+		"typebox": "^1.4.12"
 	},
 	"pi": {
 		"extensions": [

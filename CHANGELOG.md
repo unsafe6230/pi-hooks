@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Removed the `checkpoint` and `lsp` extensions; the package now ships only `dcp`, `permission`, `ralph-loop`, `repeat`, and `token-rate`.
+- Vendored `@pi-vault/pi-dcp` as the `dcp/` extension.
+- Added the `/ralph-impl` prompt template, which orchestrates reviewed and steered Ralph loops until the revised plan is complete.
 - Updated the LSP protocol import and dependency for `vscode-languageserver-protocol` 3.18+.
 - Added LSP health reporting, bounded restart backoff, actionable diagnostics errors, and process-group cleanup.
 - Added opt-in transactional application of in-workspace LSP rename edits.

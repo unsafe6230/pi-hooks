@@ -36,7 +36,6 @@ declare module "@earendil-works/pi-ai" {
 	export type ImageContent = { type: "image"; data: string; mimeType: string };
 	export type Message = any;
 	export const StringEnum: any;
-	export const Type: any;
 }
 
 declare module "@earendil-works/pi-coding-agent" {

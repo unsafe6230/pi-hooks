@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
 const source = join(root, "shared", "ui.ts");
-const targets = ["checkpoint", "lsp", "permission", "repeat"];
+const targets = ["permission", "repeat"];
 
 if (!existsSync(source)) {
   console.error(`missing canonical source: ${source}`);

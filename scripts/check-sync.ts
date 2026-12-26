@@ -97,7 +97,7 @@ for (const name of packages) {
 // ---------------------------------------------------------------------------
 
 // ralph-loop/ui.ts is its own viewer implementation, not the shared helper.
-const SHARED_UI_PACKAGES = ["checkpoint", "lsp", "permission", "repeat"];
+const SHARED_UI_PACKAGES = ["permission", "repeat"];
 const sharedUi = join(root, "shared", "ui.ts");
 
 if (!existsSync(sharedUi)) {

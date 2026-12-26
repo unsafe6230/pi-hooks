@@ -32,41 +32,13 @@ pi install /absolute/path/to/pi-hooks
 
 ## Included Extensions
 
-### `checkpoint/`
+### `dcp/`
 
-Git-based checkpoint system for restoring code state when forking conversations.
+Dynamic context pruning — vendored from [`@pi-vault/pi-dcp`](https://github.com/pi-vault/pi-dcp) (MIT).
 
-- Captures repo state at the start of every turn (tracked, staged, and untracked files)
-- Stores checkpoints as Git refs for persistence across sessions
-- Offers restore options: files + conversation, conversation only, or files only
-- Automatically saves current state before restoring past snapshots
-
-<img src="assets/checkpoint-screenshot.png" alt="Checkpoint Extension" width="500">
-
-### `lsp/`
-
-Language Server Protocol integration (hook + tool).
-
-The package exports two extensions via `package.json`:
-- `lsp.ts` - Auto-diagnostics hook (default at agent end)
-- `lsp-tool.ts` - On-demand LSP queries
-
-**Hook** (auto-diagnostics):
-- Default: runs diagnostics once at agent end for touched files
-- Optional: run after each `write`/`edit`
-- Configure via `/lsp` to switch to per-edit or disabled
-- Interactive extension prompts accept `1`–`9` shortcuts as well as arrow keys/Enter
-- Supports web, Flutter, and common backend stacks
-- Manages LSP server lifecycles per project root, retries failed starts with backoff, and cleans up detached child processes
-
-Supported server integrations are discovered only when a project root marker and executable are present: Dart (`dart`), TypeScript/JavaScript (`typescript-language-server`), C/C++ (`clangd`), Vue (`vue-language-server`), Svelte (`svelteserver`), Python (`pyright-langserver`), Go (`gopls`), Kotlin (`kotlin-lsp` or `kotlin-language-server`), Ruby (`ruby-lsp`), Swift (`sourcekit-lsp`/`xcrun`), and Rust (`rust-analyzer`). Optional declarative configuration lives at `${PI_CODING_AGENT_DIR:-~/.pi/agent}/lsp.json` globally and `.pi/lsp.json` per project; global config can add/override servers, while project config is limited to disabling servers or tuning bounded diagnostic waits.
-
-**Tool** (on-demand queries):
-- Definitions, references, hover, symbols, diagnostics, signatures
-- Query by symbol name or line/column position
-- Rename returns a preview `WorkspaceEdit` by default; pass `apply: true` to apply text edits transactionally within the workspace. Resource operations and edits outside the workspace are rejected.
-
-<img src="assets/lsp-screenshot.png" alt="LSP Extension" width="500">
+- Incrementally prunes stale tool output and compresses older conversation context
+- Reports what changed and nudges the model to compress before the context window fills
+- Configured via `dcp.jsonc` (see `dcp/README.md` and `dcp/dcp.schema.json`)
 
 ### `permission/`
 
@@ -104,6 +76,14 @@ Looped subagent execution via the `ralph_loop` tool.
 
 Example prompt: "Use ralph loop to check the current time five times, sleeping 1s between iterations."
 
+#### `/ralph-impl`
+
+Prompt template that turns the parent agent into an orchestrator, reviewer, and steerer for Ralph loops. It revises the plan, decomposes it into small parallelizable tasks, runs them with default model/thinking and explicit completion confirmation (`stopOnCompletion` + `completionConfirmations`), isolates conflicting parallel work with git worktrees, and keeps reviewing and re-dispatching loops until every task is verified complete.
+
+```text
+/ralph-impl <additional instructions>
+```
+
 ### `repeat/`
 
 Repeat past tool calls (bash/edit/write) from the current branch.
@@ -139,12 +119,6 @@ These extensions are conveniences, not a security boundary:
   substitutions, and shell tricks) but it is **not a sandbox**. Aliases, wrapper
   scripts, and commands it has never seen can still slip through. Use containers
   or OS-level sandboxing when you need a real boundary.
-- **`checkpoint`** snapshots tracked and untracked files into Git objects under
-  `refs/pi-checkpoints/`. Files matched by `.gitignore` are skipped, but ignored
-  paths are not the same as *secret* paths: a committed `.env` or credential file
-  will be captured. Keep secrets ignored, and remember the refs live in `.git`
-  (they are not pushed by a normal `git push`, but `git push --mirror` or a
-  repository archive will include them).
 - **`ralph-loop`** spawns `pi` subprocesses with the permissions of the current
   user. A loop condition command is executed through the shell.
 
@@ -165,7 +139,7 @@ pnpm validate      # all of the above
 
 The repo is a pnpm workspace: one lockfile and one shared `node_modules` (deps are hard-linked from pnpm's global store, so the 6 sub-packages no longer each download their own copy of `typescript`, `esbuild`, `@earendil-works/*`, etc.). CI installs with `pnpm install --frozen-lockfile`.
 
-`pnpm test` runs checkpoint, permission, LSP unit/integration tests, Ralph-loop lifecycle tests, and the repeat/token-rate helper tests. Integration tests skip language-specific checks when their server binary is not installed.
+`pnpm test` runs dcp, permission, Ralph-loop lifecycle, repeat, and token-rate tests.
 
 `pnpm check:sync` guards invariants that are easy to break in this two-target
 repo (git install + standalone npm packages): root runtime dependencies must
@@ -174,8 +148,8 @@ byte-identical to `shared/ui.ts`, and every package must have a real test
 script wired into the root `test` script.
 
 The interactive UI helper lives in `shared/ui.ts`. It is copied into
-`checkpoint/`, `lsp/`, `permission/`, and `repeat/` so each npm package stays
-self-contained. After editing it, run:
+`permission/` and `repeat/` so each npm package stays self-contained. After
+editing it, run:
 
 ```bash
 pnpm sync:ui
