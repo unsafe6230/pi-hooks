@@ -46,6 +46,9 @@ tolong di compress aggressive untuk melonggarkan context window mu
 - If parallel tasks would touch the same working tree and conflict, isolate
   each task in its own `git worktree` (branch per task), run the loop in that
   worktree, then integrate the branches back.
+- Prefer rebase over merge: rebase each task branch onto the integration branch
+  and fast-forward it in. Avoid creating merge commits unless a conflict
+  genuinely requires one.
 - Never run parallel loops that edit overlapping files in the same worktree.
 
 ## 4. Review and steer until done
@@ -59,8 +62,10 @@ tolong di compress aggressive untuk melonggarkan context window mu
 - Continue the review → steer/re-dispatch cycle until every task in the revised
   plan passes its acceptance criteria and the combined result passes the
   project's checks (tests, typecheck, lint/build).
-- When parallel worktrees were used, integrate them, then verify the combined
-  tree; delegate any resulting fixes back to a loop.
+- When parallel worktrees were used, rebase each branch onto the integration
+  branch and integrate it (fast-forward where possible; prefer rebase over merge
+  commits), then verify the combined tree; delegate any resulting fixes back to
+  a loop.
 
 ## 5. Final report
 
