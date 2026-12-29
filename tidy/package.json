@@ -19,7 +19,7 @@
   },
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./tidy.ts"
     ]
   },
   "peerDependencies": {

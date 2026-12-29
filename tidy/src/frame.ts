@@ -104,7 +104,19 @@ function rawSetExpanded(tool: ToolBoxInternals, expanded: boolean): void {
   tool.updateDisplay?.();
 }
 
+const LEGACY_CONTAINER_SPACING_PATCH = Symbol.for("pi-tidy-minimal:raw-container-render");
+
+/** Remove the old user-message spacer patch that may still be attached after /reload. */
+function restoreLegacyContainerSpacing(): void {
+  const proto = Container.prototype as any;
+  const raw = proto[LEGACY_CONTAINER_SPACING_PATCH];
+  if (typeof raw !== "function") return;
+  proto.render = raw;
+  delete proto[LEGACY_CONTAINER_SPACING_PATCH];
+}
+
 export function patchToolBoxFrames(): void {
+  restoreLegacyContainerSpacing();
   installGroupBoundaries();
   installHoverTracking();
 

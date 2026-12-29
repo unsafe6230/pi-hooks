@@ -1,9 +1,9 @@
 const extensions = [
-  "../dcp/src/index.ts",
+  "../dcp/dcp.ts",
   "../permission/permission.ts",
   "../ralph-loop/ralph-loop.ts",
   "../repeat/repeat.ts",
-  "../tidy/src/index.ts",
+  "../tidy/tidy.ts",
   "../token-rate/token-rate.ts",
 ];
 

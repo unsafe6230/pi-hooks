@@ -7,42 +7,42 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { loadConfig, type DcpConfig } from "./config.ts";
-import { getDcpCapabilities } from "./capabilities.ts";
-import { PromptStore, writeDefaultPrompts } from "./prompts/store.ts";
-import type { RuntimePrompts } from "./prompts/store.ts";
+import { loadConfig, type DcpConfig } from "./src/config.ts";
+import { getDcpCapabilities } from "./src/capabilities.ts";
+import { PromptStore, writeDefaultPrompts } from "./src/prompts/store.ts";
+import type { RuntimePrompts } from "./src/prompts/store.ts";
 import {
   buildMinimalMessage,
   buildDetailedMessage,
   buildCompressNotificationMinimal,
   buildCompressNotificationDetailed,
-} from "./tui/notification.ts";
+} from "./src/tui/notification.ts";
 import {
   clearCompressionBlocks,
   type CompressArgs,
   type CompressResult,
-} from "./compress/blocks.ts";
+} from "./src/compress/blocks.ts";
 import {
   createCompressionExecution,
   type CompressionExecutionOutcome,
-} from "./compress/execution.ts";
+} from "./src/compress/execution.ts";
 import {
   createCompressionDisplayDetails,
   renderCompressCall,
   renderCompressResult,
-} from "./tui/compress-render.ts";
-import { stripHallucinationsFromString } from "./messages/strip.ts";
-import { mapText } from "./utils/message-content.ts";
-import { COMPRESS_MESSAGE_PROMPT } from "./prompts/compress-message.ts";
-import { Logger } from "./logger.ts";
-import { DCP_SYSTEM_PROMPT } from "./prompts/system.ts";
-import { createSessionState } from "./state/state.ts";
-import type { SessionState } from "./state/types.ts";
-import { registerDcpCommands } from "./commands/register.ts";
-import { createDcpCheckpoints } from "./state/checkpoints.ts";
-import { runPipeline } from "./pipeline.ts";
-import { parseChildSessionResults } from "./subagents/subagent-results.ts";
-import { createCompressionToolSelection } from "./tool-selection.ts";
+} from "./src/tui/compress-render.ts";
+import { stripHallucinationsFromString } from "./src/messages/strip.ts";
+import { mapText } from "./src/utils/message-content.ts";
+import { COMPRESS_MESSAGE_PROMPT } from "./src/prompts/compress-message.ts";
+import { Logger } from "./src/logger.ts";
+import { DCP_SYSTEM_PROMPT } from "./src/prompts/system.ts";
+import { createSessionState } from "./src/state/state.ts";
+import type { SessionState } from "./src/state/types.ts";
+import { registerDcpCommands } from "./src/commands/register.ts";
+import { createDcpCheckpoints } from "./src/state/checkpoints.ts";
+import { runPipeline } from "./src/pipeline.ts";
+import { parseChildSessionResults } from "./src/subagents/subagent-results.ts";
+import { createCompressionToolSelection } from "./src/tool-selection.ts";
 
 /**
  * Extract plain summary text from compression blocks, stripping delimiters.

@@ -8,7 +8,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { patchToolBoxFrames } from "./frame.ts";
+import { patchToolBoxFrames } from "./src/frame.ts";
 
 export default function (_pi: ExtensionAPI): void {
   patchToolBoxFrames();
