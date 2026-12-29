@@ -247,6 +247,24 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
+  tidy:
+    devDependencies:
+      '@earendil-works/pi-coding-agent':
+        specifier: ^1.11.0
+        version: 1.11.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.22.1)(zod@4.6.7)
+      '@earendil-works/pi-tui':
+        specifier: ^1.11.0
+        version: 1.11.0
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+
   token-rate:
     devDependencies:
       '@earendil-works/pi-ai':

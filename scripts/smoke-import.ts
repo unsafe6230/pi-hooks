@@ -3,6 +3,7 @@ const extensions = [
   "../permission/permission.ts",
   "../ralph-loop/ralph-loop.ts",
   "../repeat/repeat.ts",
+  "../tidy/src/index.ts",
   "../token-rate/token-rate.ts",
 ];
 

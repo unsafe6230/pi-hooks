@@ -1,7 +1,7 @@
 {
   "name": "pi-hooks",
   "version": "1.0.5",
-  "description": "Collection of pi extensions (dcp, permission, ralph-loop, repeat, token-rate)",
+  "description": "Collection of pi extensions (dcp, permission, ralph-loop, repeat, tidy, token-rate)",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.4.2",
@@ -18,7 +18,7 @@
     "typecheck:ralph": "pnpm -C ralph-loop run typecheck",
     "typecheck:repeat": "pnpm -C repeat run typecheck",
     "typecheck:token-rate": "pnpm -C token-rate run typecheck",
-    "test": "pnpm -C dcp test && pnpm -C permission test && pnpm -C ralph-loop test && pnpm -C repeat test && pnpm -C token-rate test",
+    "test": "pnpm -C dcp test && pnpm -C permission test && pnpm -C ralph-loop test && pnpm -C repeat test && pnpm -C tidy test && pnpm -C token-rate test",
     "smoke-import": "tsx scripts/smoke-import.ts",
     "test:dcp": "pnpm -C dcp test",
     "test:repeat": "pnpm -C repeat test",
@@ -28,7 +28,9 @@
     "validate": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:sync && pnpm test && pnpm smoke-import",
     "sync:ui": "tsx scripts/sync-ui.ts",
     "format": "biome format --write",
-    "format:check": "biome format"
+    "format:check": "biome format",
+    "typecheck:tidy": "pnpm -C tidy run typecheck",
+    "test:tidy": "pnpm -C tidy test"
   },
   "dependencies": {
     "shell-quote": "^1.8.3"
@@ -45,6 +47,7 @@
       "./permission/permission.ts",
       "./ralph-loop/ralph-loop.ts",
       "./repeat/repeat.ts",
+      "./tidy/src/index.ts",
       "./token-rate/token-rate.ts"
     ],
     "prompts": [

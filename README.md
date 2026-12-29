@@ -93,6 +93,18 @@ Repeat past tool calls (bash/edit/write) from the current branch.
 - Write entries open a temp editor (if `$EDITOR` is set) and apply only when you save
 - Edit entries can repeat the edit (may fail) or open `$EDITOR` at the first changed line; repeat uses a temp editor and applies on save
 
+### `tidy/`
+
+Minimal tool-call and thinking folding while keeping pi's own rendering for everything else
+(colors, syntax highlighting, spacing, user messages, and replies).
+
+- Tool calls between two assistant text blocks fold into one summary line; click it for one
+  compact row per call, then click a row to see pi's own output underneath
+- Thinking runs in tool-calling steps fold into the same group summary; opening the group shows
+  a clickable `thinking` row per run that expands in place
+- No custom icons, frames, rails, syntax highlighting, or extra spacing
+- Disable or remove `npm:pi-tidy` when using this extension so the two do not load together
+
 ### `token-rate/`
 
 Shows the average output tokens per second (TPS) in the footer status line.

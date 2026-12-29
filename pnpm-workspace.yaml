@@ -3,6 +3,7 @@ packages:
   - permission
   - ralph-loop
   - repeat
+  - tidy
   - token-rate
 
 # Packages that need lifecycle scripts (native binaries / codegen).

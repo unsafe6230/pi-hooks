@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `tidy/`, a minimal folding extension that folds tool calls and thinking while keeping pi's native rendering (no extra icons, frames, syntax highlighting, or gaps).
 - Removed the `checkpoint` and `lsp` extensions; the package now ships only `dcp`, `permission`, `ralph-loop`, `repeat`, and `token-rate`.
 - Vendored `@pi-vault/pi-dcp` as the `dcp/` extension.
 - Added the `/ralph-impl` prompt template, which orchestrates reviewed and steered Ralph loops until the revised plan is complete.
